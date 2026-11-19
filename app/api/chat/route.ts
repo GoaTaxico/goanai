@@ -8,7 +8,7 @@ import {
 
 import { ERROR_BUSY, ERROR_LIMIT, ERROR_UNAVAILABLE } from "@/lib/limits";
 import { prepareMessages, redactStream } from "@/lib/messages";
-import { BHARAT_INSTRUCTIONS, modelOptions, resolveModel } from "@/lib/models";
+import { BHARAT_INSTRUCTIONS, resolveModel } from "@/lib/models";
 import { consumeDailyMessage, getClientIp } from "@/lib/rate-limit";
 import { indiaTools } from "@/lib/tools";
 
@@ -54,7 +54,6 @@ export async function POST(request: Request) {
       stopWhen: isStepCount(4),
       abortSignal: request.signal,
       maxRetries: 2,
-      providerOptions: modelOptions(),
     });
 
     return createUIMessageStreamResponse({
