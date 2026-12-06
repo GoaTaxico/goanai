@@ -19,7 +19,13 @@ function apiKey() {
 }
 
 function baseUrl() {
-  return process.env.MODEL_API_BASE_URL?.trim() || "https://api.meta.ai/v1";
+  const explicit = process.env.MODEL_API_BASE_URL?.trim();
+  if (explicit) return explicit.replace(/\/$/, "");
+  const modelKey = process.env.MODEL_API_KEY?.trim() || "";
+  const xkiroKey = process.env.XKIRO_API_KEY?.trim() || "";
+  if (xkiroKey && !process.env.MODEL_API_KEY?.trim()) return "https://api.xkiro.com/v1";
+  if (modelKey.startsWith("sk-xt-") || modelKey.startsWith("sk-xk-")) return "https://api.xkiro.com/v1";
+  return "https://api.meta.ai/v1";
 }
 
 function parseDataUrl(input: string) {

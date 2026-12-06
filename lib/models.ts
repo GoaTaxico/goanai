@@ -41,8 +41,19 @@ function apiKey() {
   return process.env.MODEL_API_KEY?.trim() || process.env.XKIRO_API_KEY?.trim() || "";
 }
 
+function apiBaseUrl() {
+  const explicit = process.env.MODEL_API_BASE_URL?.trim();
+  if (explicit) return explicit.replace(/\/$/, "");
+  const modelKey = process.env.MODEL_API_KEY?.trim() || "";
+  const xkiroKey = process.env.XKIRO_API_KEY?.trim() || "";
+  // Backward-compatible default: xkiro keys use xkiro endpoint unless overridden.
+  if (xkiroKey && !process.env.MODEL_API_KEY?.trim()) return "https://api.xkiro.com/v1";
+  if (modelKey.startsWith("sk-xt-") || modelKey.startsWith("sk-xk-")) return "https://api.xkiro.com/v1";
+  return "https://api.meta.ai/v1";
+}
+
 const chat = createOpenAI({
-  baseURL: process.env.MODEL_API_BASE_URL?.trim() || "https://api.meta.ai/v1",
+  baseURL: apiBaseUrl(),
   apiKey: apiKey() || undefined,
   name: "chat",
 });
@@ -56,5 +67,9 @@ export function resolveModel() {
 
 export function hasModelApiKey() {
   return Boolean(apiKey());
+}
+
+export function resolvedApiBaseUrl() {
+  return apiBaseUrl();
 }
 
