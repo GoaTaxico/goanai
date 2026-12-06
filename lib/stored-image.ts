@@ -24,3 +24,11 @@ export async function storeGeneratedImage(remoteUrl: string) {
   await writeFile(path.join(IMAGE_DIR, name), bytes);
   return `/images/${name}`;
 }
+
+export async function storeGeneratedImageBytes(bytes: Buffer, contentType = "image/webp") {
+  if (bytes.length < 32 || bytes.length > 8_000_000) return null;
+  const name = `${randomUUID()}.${extension(contentType)}`;
+  await mkdir(IMAGE_DIR, { recursive: true });
+  await writeFile(path.join(IMAGE_DIR, name), bytes);
+  return `/images/${name}`;
+}

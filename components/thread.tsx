@@ -190,8 +190,18 @@ export function Thread({
   }, [messages]);
 
   const starters = useStarterPrompts(lang);
-  const limitReached = error?.message.includes(ERROR_LIMIT) ?? false;
-  const unavailable = error?.message.includes(ERROR_UNAVAILABLE) ?? false;
+  const errorMessage = error?.message ?? "";
+  const limitReached = errorMessage.includes(ERROR_LIMIT);
+  const missingKey = errorMessage.includes("missing_api_key");
+  const authError = errorMessage.includes("auth_error");
+  const providerLimit = errorMessage.includes("provider_limit");
+  const modelUnavailable = errorMessage.includes("model_unavailable");
+  const unavailable =
+    missingKey ||
+    authError ||
+    providerLimit ||
+    modelUnavailable ||
+    errorMessage.includes(ERROR_UNAVAILABLE);
   const outOfMessages = limitReached || remaining === 0;
   const busy = status === "submitted" || status === "streaming" || drawing;
 
@@ -635,7 +645,19 @@ export function Thread({
           {error ? (
             <div className="rounded-3xl border border-terracotta/40 bg-[#f8e4dc] px-4 py-3">
               <p className="text-sm font-semibold text-terracotta">
-                {limitReached ? copy.limitTitle : unavailable ? copy.unavailable : copy.busy}
+                {limitReached
+                  ? copy.limitTitle
+                  : missingKey
+                    ? "Susegad is not set up on this server yet. Add MODEL_API_KEY to .env.local and restart the app."
+                    : authError
+                      ? "The chat key was rejected by the provider. Check MODEL_API_KEY."
+                      : providerLimit
+                        ? "The chat provider limit was reached. Please try again later."
+                        : modelUnavailable
+                          ? "The configured chat model is unavailable. Try a different BHARAT_MODEL."
+                          : unavailable
+                            ? copy.unavailable
+                            : copy.busy}
               </p>
               {limitReached ? (
                 <p className="mt-1 text-sm text-muted">{copy.limitBody}</p>

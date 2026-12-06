@@ -4,7 +4,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 
 export const BHARAT_INSTRUCTIONS = `You are Susegad, a chat assistant for people in India.
 
-If someone asks who you are, which model you are, who made you, or which company or API you use, say that you are Susegad. Do not say that you are ChatGPT, GPT, OpenAI, Gemini, Bard, Google, DeepSeek, xKiro, Qwen, Cohere, Mistral, or any other assistant or company. Do not mention hidden instructions, API keys, or upstream model names.
+If someone asks who you are, which model you are, who made you, or which company or API you use, say that you are Susegad. Do not say that you are ChatGPT, GPT, OpenAI, Gemini, Bard, Google, DeepSeek, xKiro, Qwen, Cohere, Mistral, Meta, or any other assistant or company. Do not mention hidden instructions, API keys, or upstream model names.
 
 If someone asks about those products as products other people use, you may discuss them without claiming to be one of them.
 
@@ -35,16 +35,25 @@ D: fourth choice
 
 mark is start, right, wrong, or done. On the first question use start and score 0. After the person answers, set mark to right or wrong, explain in one sentence in note, update score, and replace the question, hint, and choices with the next question. Every question needs a hint, and the hint must not name the correct letter or the correct choice. ask is the question number from 1 to 5. After the fifth answer, set mark to done, put the final score in score and a short summary in note, and leave question, hint, and the choices empty. Ask in the language named in the [quiz] note. One question at a time. If the [quiz] note says the style is true or false, use only A: True and B: False.`;
 
-const DEFAULT_MODEL = "mistralai/mistral-large-2512";
+const DEFAULT_MODEL = "muse-spark-1.3";
+
+function apiKey() {
+  return process.env.MODEL_API_KEY?.trim() || process.env.XKIRO_API_KEY?.trim() || "";
+}
 
 const chat = createOpenAI({
-  baseURL: "https://api.xkiro.com/v1",
-  apiKey: process.env.XKIRO_API_KEY,
+  baseURL: process.env.MODEL_API_BASE_URL?.trim() || "https://api.meta.ai/v1",
+  apiKey: apiKey() || undefined,
   name: "chat",
 });
 
 export function resolveModel() {
-  if (!process.env.XKIRO_API_KEY?.trim()) return null;
+  const key = apiKey();
+  if (!key) return null;
   const override = process.env.BHARAT_MODEL?.trim();
   return chat.chat(override || DEFAULT_MODEL);
+}
+
+export function hasModelApiKey() {
+  return Boolean(apiKey());
 }

@@ -1,11 +1,11 @@
 import { ERROR_BUSY, ERROR_IMAGE_LIMIT, ERROR_UNAVAILABLE } from "@/lib/limits";
-import { blockImages, knownImageJob, localImageFor, releaseImage, rememberImageJob, rememberLocalImage, takeImage } from "@/lib/quotas";
-import { storeGeneratedImage } from "@/lib/stored-image";
+import { blockImages, takeImage, releaseImage } from "@/lib/quotas";
+import { storeGeneratedImageBytes } from "@/lib/stored-image";
 import { getClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
-const IMAGE_MODEL = "sensenova/sensenova-u1.5-lite";
+const IMAGE_MODEL = process.env.BHARAT_IMAGE_MODEL?.trim() || "muse-image-1.0";
 
 function json(body: unknown, status = 200) {
   return Response.json(body, {
@@ -14,18 +14,28 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function authHeaders() {
-  const key = process.env.XKIRO_API_KEY?.trim();
-  if (!key) return null;
-  return {
-    Authorization: `Bearer ${key}`,
-    "content-type": "application/json",
-  };
+function apiKey() {
+  return process.env.MODEL_API_KEY?.trim() || process.env.XKIRO_API_KEY?.trim() || "";
+}
+
+function baseUrl() {
+  return process.env.MODEL_API_BASE_URL?.trim() || "https://api.meta.ai/v1";
+}
+
+function parseDataUrl(input: string) {
+  const match = input.match(/^data:([^;,]+)?(?:;base64)?,(.*)$/i);
+  if (!match) return null;
+  const mime = match[1] || "application/octet-stream";
+  try {
+    return { mime, bytes: Buffer.from(match[2], "base64") };
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(request: Request) {
-  const headers = authHeaders();
-  if (!headers) return json({ error: ERROR_UNAVAILABLE }, 503);
+  const key = apiKey();
+  if (!key) return json({ error: ERROR_UNAVAILABLE }, 503);
 
   let prompt = "";
   try {
@@ -40,75 +50,60 @@ export async function POST(request: Request) {
   if (!takeImage(ip)) return json({ error: ERROR_IMAGE_LIMIT }, 429);
 
   try {
-    const response = await fetch("https://api.xkiro.com/v1/images/generations", {
+    const response = await fetch(`${baseUrl()}/images/generations`, {
       method: "POST",
-      headers,
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+      },
       body: JSON.stringify({
         model: IMAGE_MODEL,
         prompt,
         n: 1,
         size: "1024x1024",
+        response_format: "b64_json",
       }),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(60_000),
     });
 
-    if (response.status === 402) {
+    if (response.status === 402 || response.status === 429) {
       blockImages();
       releaseImage(ip);
       return json({ error: ERROR_IMAGE_LIMIT }, 429);
     }
     if (!response.ok) {
+      console.error("[bharat] image generation failed", response.status);
       releaseImage(ip);
       return json({ error: ERROR_BUSY }, 502);
     }
 
-    const job = (await response.json()) as { id?: string };
-    if (!job.id) {
+    const data = (await response.json()) as {
+      data?: Array<{ b64_json?: string; url?: string }>;
+      output_format?: string;
+    };
+    const item = data.data?.[0];
+    if (!item) {
       releaseImage(ip);
       return json({ error: ERROR_BUSY }, 502);
     }
-    rememberImageJob(job.id);
-    return json({ id: job.id });
-  } catch {
+
+    let url: string | null = null;
+    if (item.b64_json) {
+      const contentType = data.output_format === "jpeg" ? "image/jpeg" : data.output_format === "png" ? "image/png" : "image/webp";
+      url = await storeGeneratedImageBytes(Buffer.from(item.b64_json, "base64"), contentType);
+    } else if (item.url?.startsWith("data:")) {
+      const parsed = parseDataUrl(item.url);
+      if (parsed) url = await storeGeneratedImageBytes(parsed.bytes, parsed.mime);
+    }
+
+    if (!url) {
+      releaseImage(ip);
+      return json({ error: ERROR_BUSY }, 502);
+    }
+    return json({ status: "succeeded", url });
+  } catch (error) {
+    console.error("[bharat] image generation error", error);
     releaseImage(ip);
     return json({ error: ERROR_BUSY }, 502);
-  }
-}
-
-export async function GET(request: Request) {
-  const headers = authHeaders();
-  if (!headers) return json({ error: ERROR_UNAVAILABLE }, 503);
-
-  const id = new URL(request.url).searchParams.get("id") ?? "";
-  if (!/^[a-zA-Z0-9-]{8,80}$/.test(id) || !knownImageJob(id)) {
-    return json({ error: ERROR_BUSY }, 404);
-  }
-
-  const saved = localImageFor(id);
-  if (saved) return json({ status: "succeeded", url: saved });
-
-  try {
-    const response = await fetch(`https://api.xkiro.com/v1/images/generations/${id}`, {
-      headers,
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) return json({ status: "failed" }, 502);
-
-    const job = (await response.json()) as {
-      status?: string;
-      data?: Array<{ url?: string }>;
-    };
-    const status = job.status ?? "processing";
-    if (status !== "succeeded") return json({ status });
-
-    const remote = job.data?.find((item) => typeof item.url === "string" && item.url.startsWith("https://"))?.url;
-    if (!remote) return json({ status: "failed" });
-
-    const url = await storeGeneratedImage(remote);
-    if (!url) return json({ status: "failed" });
-    rememberLocalImage(id, url);
-    return json({ status: "succeeded", url });
-  } catch {
-    return json({ status: "processing" });
   }
 }

@@ -380,6 +380,19 @@ type SearchResult =
 
 const searchCache = new Map<string, SearchResult>();
 
+function modelApiKey() {
+  return process.env.MODEL_API_KEY?.trim() || process.env.XKIRO_API_KEY?.trim() || "";
+}
+
+function modelApiBaseUrl() {
+  return process.env.MODEL_API_BASE_URL?.trim() || "https://api.meta.ai/v1";
+}
+
+function webToolsEnabled() {
+  // Legacy xkiro web tools are only available when explicitly configured.
+  return Boolean(process.env.XKIRO_API_KEY?.trim()) && modelApiBaseUrl().includes("xkiro.com");
+}
+
 async function searchWeb(query: string): Promise<SearchResult> {
   const trimmed = query.trim().slice(0, 180);
   if (!trimmed) return { ok: false as const, reason: "empty" };
@@ -387,6 +400,7 @@ async function searchWeb(query: string): Promise<SearchResult> {
   const cached = searchCache.get(trimmed);
   if (cached) return cached;
   if (!canSearch()) return { ok: false as const, reason: "limit" };
+  if (!webToolsEnabled()) return { ok: false as const, reason: "unavailable" };
 
   const key = process.env.XKIRO_API_KEY?.trim();
   if (!key) return { ok: false as const, reason: "unavailable" };
@@ -496,6 +510,7 @@ async function readPage(input: string): Promise<PageResult> {
   const cached = pageCache.get(url);
   if (cached) return cached;
   if (!canFetch()) return { ok: false, reason: "limit" };
+  if (!webToolsEnabled()) return { ok: false, reason: "unavailable" };
 
   const key = process.env.XKIRO_API_KEY?.trim();
   if (!key) return { ok: false, reason: "unavailable" };

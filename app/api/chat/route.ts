@@ -8,7 +8,7 @@ import {
 
 import { ERROR_BUSY, ERROR_LIMIT, ERROR_UNAVAILABLE } from "@/lib/limits";
 import { prepareMessages, redactStream } from "@/lib/messages";
-import { BHARAT_INSTRUCTIONS, resolveModel } from "@/lib/models";
+import { BHARAT_INSTRUCTIONS, hasModelApiKey, resolveModel } from "@/lib/models";
 import { consumeDailyMessage, getClientIp } from "@/lib/rate-limit";
 import { indiaTools } from "@/lib/tools";
 
@@ -35,7 +35,10 @@ export async function POST(request: Request) {
   }
 
   const model = resolveModel();
-  if (!model) return plain(ERROR_UNAVAILABLE, 503);
+  if (!model || !hasModelApiKey()) {
+    console.error("[bharat] Missing MODEL_API_KEY. Set it in .env.local (server-only).");
+    return plain("missing_api_key", 503);
+  }
 
   const messages = prepareMessages(payload.messages);
   if (!messages) return plain(ERROR_BUSY, 400);
@@ -68,8 +71,14 @@ export async function POST(request: Request) {
               typeof error === "object" && error && "statusCode" in error
                 ? Number(error.statusCode)
                 : 0;
-            if (status === 401 || status === 402 || status === 403 || status === 404 || status === 429) {
-              return ERROR_UNAVAILABLE;
+            if (status === 401 || status === 403) {
+              return "auth_error";
+            }
+            if (status === 402 || status === 429) {
+              return "provider_limit";
+            }
+            if (status === 404) {
+              return "model_unavailable";
             }
             return ERROR_BUSY;
           },
