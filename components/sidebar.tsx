@@ -59,7 +59,7 @@ export function Sidebar({
         />
       ) : null}
       <aside
-        className={`app-drawer shore min-h-0 flex-col overflow-hidden text-[#f7f3ea] shadow-[8px_0_30px_rgba(8,52,60,0.22)] ${
+        className={`app-drawer shore min-h-0 flex-col overflow-x-hidden overflow-y-hidden text-[#f7f3ea] shadow-[8px_0_30px_rgba(8,52,60,0.22)] ${
           open ? "is-open" : ""
         }`}
       >
